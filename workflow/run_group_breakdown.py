@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from common import DEFAULT_OUTPUT, combine_environment, ensure_directories, run_command, write_json
-from run_limits import read_limit_file
+from run_limits import accuracy_args, read_limit_file
 
 DEFAULT_SIGNALS = ["mphi1000_mchi150"]
 
@@ -51,6 +51,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1))
     parser.add_argument("--force", action="store_true", help="Rebuild the workspaces")
+    parser.add_argument(
+        "--r-abs-acc",
+        type=float,
+        help="Combine --rAbsAcc (default: Combine's 0.0005, coarse for limits below ~0.1)",
+    )
+    parser.add_argument("--r-rel-acc", type=float, help="Combine --rRelAcc (default: Combine's 0.005)")
     return parser.parse_args()
 
 
@@ -121,9 +127,10 @@ def main() -> None:
         workspace = build_workspace(signal, output, env, args.force)
         rmax = float(signal.get("recommended_rmax", 10.0))
         rmax = min(max(rmax if rmax > 0 else 10.0, 10.0), 1.0e7)
-        variants = [("all", [])]
-        variants += [(f"freeze:{g}", ["--freezeNuisanceGroups", g]) for g in groups]
-        variants += [("stat_only", ["--freezeParameters", "allConstrainedNuisances"])]
+        acc = accuracy_args(args)
+        variants = [("all", acc)]
+        variants += [(f"freeze:{g}", ["--freezeNuisanceGroups", g, *acc]) for g in groups]
+        variants += [("stat_only", ["--freezeParameters", "allConstrainedNuisances", *acc])]
         jobs += [(str(signal["label"]), v, extra, workspace, rmax) for v, extra in variants]
 
     rows: list[dict[str, Any]] = []

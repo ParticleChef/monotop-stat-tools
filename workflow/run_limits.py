@@ -51,6 +51,12 @@ def parse_args() -> argparse.Namespace:
         help="Run only this source signal name or mphi*_mchi* label; repeatable",
     )
     parser.add_argument("--force", action="store_true")
+    parser.add_argument(
+        "--r-abs-acc",
+        type=float,
+        help="Combine --rAbsAcc (default: Combine's 0.0005, coarse for limits below ~0.1)",
+    )
+    parser.add_argument("--r-rel-acc", type=float, help="Combine --rRelAcc (default: Combine's 0.005)")
     return parser.parse_args()
 
 
@@ -74,6 +80,7 @@ def run_one(
     output: Path,
     env: dict[str, str],
     force: bool,
+    accuracy_args: list[str] = (),
 ) -> dict[str, Any]:
     label = str(signal["label"])
     datacard = output / str(signal["datacard"])
@@ -129,6 +136,7 @@ def run_one(
             "MINIMIZER_analytic",
             "--X-rtd",
             "FAST_VERTICAL_MORPH",
+            *accuracy_args,
         ]
         run_command(
             command,
@@ -156,6 +164,15 @@ def run_one(
         "root_file": str(root_path.relative_to(output)),
         "status": "ok",
     }
+
+
+def accuracy_args(args: argparse.Namespace) -> list[str]:
+    extra: list[str] = []
+    if args.r_abs_acc is not None:
+        extra += ["--rAbsAcc", f"{args.r_abs_acc:g}"]
+    if args.r_rel_acc is not None:
+        extra += ["--rRelAcc", f"{args.r_rel_acc:g}"]
+    return extra
 
 
 def write_results(output: Path, rows: list[dict[str, Any]]) -> None:
@@ -237,6 +254,7 @@ def main() -> None:
                 output=output,
                 env=env,
                 force=args.force,
+                accuracy_args=accuracy_args(args),
             ): signal
             for signal in signals
         }
